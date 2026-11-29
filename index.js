@@ -64,7 +64,11 @@ function findDBItem(searchTerm = 'Blue-Eyes White Dragon') {
         console.error('Erreur lors de l\'exécution de la requête :', error.message);
     }
 }
-
+/**
+ * 
+ * @param {string} dateStr 
+ * @returns 
+ */
 function parseAndFormatDate(dateStr) {
     if (!dateStr) return 'MasterDuel';
     // Remove ordinal suffixes like th, st, nd, rd (e.g. 5th -> 5)[cite: 1]
@@ -77,7 +81,10 @@ function parseAndFormatDate(dateStr) {
     const day = String(d.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
 }
-
+/**
+ * 
+ * @returns {Promise<{ rawDateText: string; forbidden: string[]; limited: string[]; semiLimited: string[]; }>}
+ */
 async function crawlBanlist() {
     if(!process.env.MASTER_DUEL_LIST_LINK) {
         console.error("no `MASTER_DUEL_LIST_LINK` found");
@@ -143,6 +150,13 @@ function normalizeName(name) {
         .replace(/[^a-zA-Z0-9]/g, '')
         .toLowerCase();
 }
+/**
+ * 
+ * @param {string[]} mdDocument 
+ * @param {string} listLabel 
+ * @param {string[]} currentList 
+ * @param {number} limit 
+ */
 function pushToDocument(mdDocument, listLabel, currentList, limit) {
     if(currentList.length > 0) {
         mdDocument.push(listLabel);
@@ -172,23 +186,48 @@ function pushToDocument(mdDocument, listLabel, currentList, limit) {
     }
 }
 
+/**
+ * 
+ * @param {{ forbidden: string[]; limited: string[]; semiLimited: string[]; }} banlist 
+ * @param {string} date 
+ * @param {string} output 
+ * @param {string} banlistName 
+ */
+function generateBanlist(banlist, date, output, banlistName) {
+    const mdDocument = [
+        `#[${date} ${banlistName}]`, 
+        `!${date} ${banlistName}`
+    ];
+    pushToDocument(mdDocument, '#Forbidden', banlist.forbidden, 0);
+    pushToDocument(mdDocument, '#Limited', banlist.limited, 1);
+    pushToDocument(mdDocument, '#Semi-limited', banlist.semiLimited, 2);
+    const outputPath = path.resolve(process.cwd(), output);
+    fs.writeFileSync(outputPath, mdDocument.join('\n'), 'utf-8');
+}
+
+function customBanlist(input, name) {
+    const inputPath = path.resolve(process.cwd(), input);
+    const banlist = JSON.parse(fs.readFileSync(inputPath, 'utf-8'));
+    const outputPath = `lflists/${name}.lflist.conf`;
+    const d = Date.now();
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const date = `${year}-${month}-${day}`;
+    generateBanlist(banlist, date, outputPath, name);
+}
+
 async function createMasterDuelLflists() {
     const banlist = await crawlBanlist();
     if(!banlist) {
         console.error("no banlist found");
         process.exit(1);
     }
-    const formattedDate = parseAndFormatDate(banlist.rawDateText);
-    const mdDocument = [
-        `#[${formattedDate} MasterDuel]`, 
-        `!${formattedDate} MasterDuel`
-    ];
-    pushToDocument(mdDocument, '#Forbidden', banlist.forbidden, 0);
-    pushToDocument(mdDocument, '#Limited', banlist.limited, 1);
-    pushToDocument(mdDocument, '#Semi-limited', banlist.semiLimited, 2);
-    const outputPath = path.resolve(process.cwd(), 'lflists/MasterDuel.lflist.conf');
-    fs.writeFileSync(outputPath, mdDocument.join('\n'), 'utf-8');
+    generateBanlist(banlist, parseAndFormatDate(banlist.rawDateText), 'lflists/MasterDuel.lflist.conf', 'MasterDuel');
     console.log('Master Duel forbidden / limited list successfully generated');
+    if(process.env.CUSTOM_BANLIST) {
+        customBanlist(process.env.CUSTOM_BANLIST, process.env.CUSTOM_BANLIST_NAME ?? 'Custom')
+    }
 }
 
 createMasterDuelLflists();
